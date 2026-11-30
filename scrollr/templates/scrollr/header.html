@@ -3,6 +3,9 @@
     <span class="brand-mark">▶</span>
     <span>Scrollr</span>
   </a>
+  <form id="media-root-form" method="post" action="{% url 'set_media_root' %}">
+    {% csrf_token %}
+  </form>
 
   <nav class="nav-tools">
     <form class="feed-controls" method="get" action="{% url 'index' %}">
@@ -31,6 +34,15 @@
           <span class="icon icon-settings"></span>
         </summary>
         <div class="category-panel settings-panel">
+          <section class="settings-section">
+            <strong>Media folder</strong>
+            <p class="media-root-help">Enter a folder path inside {{ media_mount_path }}. Use the mount path itself to show the whole library.</p>
+            <div class="media-root-controls">
+              <input form="media-root-form" id="media-root-path" name="media_path" type="text" value="{{ current_media_path }}" placeholder="{{ media_mount_path }}" autocomplete="off" />
+              <button form="media-root-form" type="submit">Save</button>
+            </div>
+            {% if media_root_notice %}<p class="media-root-notice">{{ media_root_notice }}</p>{% endif %}
+          </section>
           <section class="settings-section">
             <strong>Display type</strong>
             <div class="display-options">

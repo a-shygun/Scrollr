@@ -56,3 +56,4 @@ MEDIA_URL = "/media/"
 DATA_ROOT = Path(os.environ.get("DATA_ROOT", BASE_DIR / "data")).expanduser()
 if not DATA_ROOT.is_absolute():
     DATA_ROOT = BASE_DIR / DATA_ROOT
+MEDIA_SUBPATH_PATH = Path(os.environ.get("MEDIA_SUBPATH_PATH", DATABASES["default"]["NAME"].parent / "media-subpath.txt"))

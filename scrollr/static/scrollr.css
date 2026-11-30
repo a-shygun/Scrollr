@@ -219,6 +219,38 @@ button {
   border-top: 1px solid #34353a;
 }
 .settings-section > strong { display: block; margin-bottom: 8px; }
+.media-root-help,
+.media-root-notice {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.media-root-notice { margin: 8px 0 0; color: #d8d8dc; }
+.media-root-controls { display: flex; gap: 6px; }
+.media-root-controls input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid #383a42;
+  border-radius: 0;
+  outline: 0;
+  background: #08090b;
+  color: #f4f4f5;
+  font-size: 11px;
+}
+.media-root-controls input:focus { border-color: #777b89; }
+.media-root-controls button {
+  flex: none;
+  min-width: 58px;
+  border: 1px solid #555861;
+  background: #25262c;
+  color: #eee;
+  font-size: 11px;
+  cursor: pointer;
+}
 .display-options { display: grid; gap: 6px; }
 .column-option { display: flex; gap: 6px; }
 .display-option,

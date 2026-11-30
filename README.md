@@ -19,7 +19,7 @@ With Docker Desktop running, start the app from the project folder:
 docker compose up --build
 ```
 
-Open <http://127.0.0.1:8000>. Compose mounts the folder configured by `DATA_DIR` as the media folder and saves the SQLite database under the folder configured by `STATE_DIR` (default `./var/docker`). Both stay on your computer when the container stops. You can also change the published port with `SCROLLR_PORT`.
+Open <http://127.0.0.1:8000>. By default, Compose mounts the repository's `data/` folder as the media folder. Set `DATA_DIR` in `.env` to use another host folder. Scrollr saves its SQLite database under the folder configured by `STATE_DIR` (default `./var/docker`). Both stay on your computer when the container stops. You can also change the published port with `SCROLLR_PORT`.
 
 The project code and templates are mounted into the container. After editing Python, templates, or styles, restart the service to load the changes without rebuilding the image:
 
@@ -35,6 +35,7 @@ Stop Scrollr with `Ctrl+C`, or run `docker compose down`. Neither command remove
 
 - Filter by multiple categories, including nested folders.
 - Sort alphabetically by title or by file size, largest first.
+- Choose a media folder inside the mounted media directory from Settings by entering its `/media/...` path; the choice is saved in the persistent state directory and remains active across restarts.
 - Pinch images to zoom on a phone; drag with one finger to pan while zoomed.
 - Search video descriptions indexed from sibling `<video-name>.info.json` files or `<video-name>.description` files.
 
