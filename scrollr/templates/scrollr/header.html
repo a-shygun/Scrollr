@@ -25,7 +25,7 @@
           </div>
           <div class="category-actions">
             <button class="category-apply" type="submit">Apply filters</button>
-            <a class="category-clear" href="{% url 'index' %}{% if query %}?q={{ query|urlencode }}{% endif %}">Clear filters</a>
+            <a class="category-clear" href="{% url 'index' %}?per_page={{ per_page|urlencode }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% if sort_by %}&amp;sort={{ sort_by|urlencode }}{% endif %}">Clear filters</a>
           </div>
         </div>
       </details>
@@ -42,6 +42,15 @@
               <button form="media-root-form" type="submit">Save</button>
             </div>
             {% if media_root_notice %}<p class="media-root-notice">{{ media_root_notice }}</p>{% endif %}
+          </section>
+          <section class="settings-section">
+            <strong>Posts shown</strong>
+            <select class="page-size-select" name="per_page" aria-label="Posts shown">
+              <option value="10"{% if per_page == '10' %} selected{% endif %}>10 per page</option>
+              <option value="25"{% if per_page == '25' %} selected{% endif %}>25 per page</option>
+              <option value="50"{% if per_page == '50' %} selected{% endif %}>50 per page</option>
+              <option value="continuous"{% if per_page == 'continuous' %} selected{% endif %}>Continuous scrolling</option>
+            </select>
           </section>
           <section class="settings-section">
             <strong>Display type</strong>
@@ -82,6 +91,7 @@
         <form method="get" action="{% url 'index' %}">
           {% for category in selected_category %}<input type="hidden" name="category" value="{{ category }}" />{% endfor %}
           {% if sort_by %}<input type="hidden" name="sort" value="{{ sort_by }}" />{% endif %}
+          <input type="hidden" name="per_page" value="{{ per_page }}" />
           <label for="search">Search your library</label>
           <div class="search-panel-field">
             <input id="search" name="q" type="search" value="{{ query }}" placeholder="Search media or categories" autocomplete="off" />

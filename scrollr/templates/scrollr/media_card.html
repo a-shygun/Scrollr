@@ -1,9 +1,15 @@
-<article id="post-{{ item.id }}" class="clip-card{% if item.is_favorite %} is-favorite{% endif %}">
+<article id="post-{{ item.id }}" class="clip-card{% if item.is_favorite %} is-favorite{% endif %}{% if item.is_vid %} has-video{% endif %}">
   <div class="video-frame">
     {% if item.is_vid %}
-      <video src="{{ item.url }}" playsinline webkit-playsinline autoplay loop preload="none" muted></video>
+      <video src="{{ item.url }}" playsinline webkit-playsinline loop preload="none" muted></video>
+      <div class="video-loading" data-video-loading>
+        <span data-video-loading-label>Waiting · 0%</span>
+      </div>
+      <div class="video-controls">
+        <input class="video-seek" data-video-seek type="range" min="0" max="1000" step="1" value="0" aria-label="Seek video" />
+      </div>
     {% else %}
-      <img src="{{ item.url }}" loading="lazy" decoding="async" alt="{{ item.title }}" />
+      <img src="{{ item.url }}" loading="eager" decoding="async" alt="{{ item.title }}" />
     {% endif %}
     <div class="card-caption">
       <strong>{{ item.title }}</strong>

@@ -1,17 +1,23 @@
-<nav class="pagination">
-  {% if page_obj.has_previous %}
-    <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>
-  {% endif %}
-  {% for page_number in page_range %}
-    {% if page_number == page_obj.paginator.ELLIPSIS %}
-      <span>…</span>
-    {% elif page_number == page_obj.number %}
-      <strong>{{ page_number }}</strong>
-    {% else %}
-      <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;page={{ page_number }}">{{ page_number }}</a>
+{% if continuous_scroll %}
+  <nav class="pagination" data-continuous-pagination>
+    <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;per_page={{ per_page|urlencode }}&amp;page={{ page_obj.next_page_number }}" data-continuous-next>Load more</a>
+  </nav>
+{% else %}
+  <nav class="pagination">
+    {% if page_obj.has_previous %}
+      <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;per_page={{ per_page|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>
     {% endif %}
-  {% endfor %}
-  {% if page_obj.has_next %}
-    <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;page={{ page_obj.next_page_number }}">Next</a>
-  {% endif %}
-</nav>
+    {% for page_number in page_range %}
+      {% if page_number == page_obj.paginator.ELLIPSIS %}
+        <span>…</span>
+      {% elif page_number == page_obj.number %}
+        <strong>{{ page_number }}</strong>
+      {% else %}
+        <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;per_page={{ per_page|urlencode }}&amp;page={{ page_number }}">{{ page_number }}</a>
+      {% endif %}
+    {% endfor %}
+    {% if page_obj.has_next %}
+      <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;per_page={{ per_page|urlencode }}&amp;page={{ page_obj.next_page_number }}">Next</a>
+    {% endif %}
+  </nav>
+{% endif %}

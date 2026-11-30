@@ -12,6 +12,15 @@ services:
       DEFAULT_MEDIA_PATH: "${SCROLLR_DEFAULT_MEDIA_PATH:-${PWD}/data}"
       DATABASE_PATH: /state/db.sqlite3
       WHITENOISE_MAX_AGE: "0"
+    command:
+      - sh
+      - -c
+      - >-
+        python manage.py migrate --noinput &&
+        python manage.py sync_library &&
+        python manage.py collectstatic --noinput &&
+        exec gunicorn scrollr.wsgi:application --bind 0.0.0.0:8000 --worker-class gthread
+        --workers ${GUNICORN_WORKERS:-2} --threads ${GUNICORN_THREADS:-8}
     volumes:
       - ./manage.py:/app/manage.py
       - ./scrollr:/app/scrollr
