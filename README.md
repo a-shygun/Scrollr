@@ -1,24 +1,41 @@
 # Scrollr
 
-Scrollr is a local photo and video viewer. Set `DATA_ROOT` in the project `.env` file to your media folder. On startup, it adds new media files to the database; existing records are left unchanged. Files in subfolders use the first folder name as their category.
+Scrollr is a photo and video library. Docker Compose is the supported way to run it.
 
-## Run locally
+## Start Scrollr
 
-By default, Scrollr reads media from the repository's `data/` folder. To use another folder locally, set `DATA_ROOT` in a `.env` file at the project root:
-
-```sh
-DATA_ROOT=/absolute/path/to/your/media
-```
-
-Then run:
+If you don't already have a `.env` file, copy the template. Generate a secret:
 
 ```sh
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-./bin/scrollr
+cp -n .env.example .env
+openssl rand -hex 32
 ```
 
-Django's development server serves the app, media, and static files at <http://127.0.0.1:8000>. Run `python manage.py sync_library` after adding media so new files are added to the database. Favorites are stored locally in SQLite.
+Put the generated value in `DJANGO_SECRET_KEY` and set `DATA_DIR` to your media folder in `.env`. If you access Scrollr from a phone, add your computer's LAN IP to `ALLOWED_HOSTS` there too.
 
-Video descriptions are indexed from a sibling `<video-name>.info.json` file with a `description` field (as written by yt-dlp), or from a sibling `<video-name>.description` text file. Run `python manage.py sync_library` to update descriptions and make them searchable.
+With Docker Desktop running, start the app from the project folder:
+
+```sh
+docker compose up --build
+```
+
+Open <http://127.0.0.1:8000>. Compose mounts the folder configured by `DATA_DIR` as the media folder and saves the SQLite database under the folder configured by `STATE_DIR` (default `./var/docker`). Both stay on your computer when the container stops. You can also change the published port with `SCROLLR_PORT`.
+
+The project code and templates are mounted into the container. After editing Python, templates, or styles, restart the service to load the changes without rebuilding the image:
+
+```sh
+docker compose restart scrollr
+```
+
+Rebuild with `docker compose up --build` only when dependencies or the Docker image itself change.
+
+Stop Scrollr with `Ctrl+C`, or run `docker compose down`. Neither command removes your media or database.
+
+## Library features
+
+- Filter by multiple categories, including nested folders.
+- Sort alphabetically by title or by file size, largest first.
+- Pinch images to zoom on a phone; drag with one finger to pan while zoomed.
+- Search video descriptions indexed from sibling `<video-name>.info.json` files or `<video-name>.description` files.
+
+The container runs database migrations, syncs media metadata, and collects static files on startup. Restart it after adding media so new files and updated file sizes are indexed.

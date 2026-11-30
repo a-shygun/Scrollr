@@ -4,6 +4,7 @@
 
   let layout = localStorage.getItem("scrollr-layout") || "mosaic";
   if (layout === "single") layout = "column";
+  let scrollMode = localStorage.getItem("scrollr-scroll-mode") || "step";
   let videoObserver;
   let masonryObserver;
 
@@ -54,11 +55,138 @@
   }
 
   document.querySelectorAll("[data-layout]").forEach(button => button.addEventListener("click", () => updateLayout(button.dataset.layout)));
-  document.querySelector('.feed-controls select[name="category"]')?.addEventListener("change", event => {
-    event.currentTarget.form.requestSubmit();
-  });
+  const scrollModeButton = document.querySelector("[data-scroll-mode]");
+  function updateScrollMode(next) {
+    scrollMode = next;
+    localStorage.setItem("scrollr-scroll-mode", scrollMode);
+    document.documentElement.classList.toggle("free-scroll", scrollMode === "free");
+    scrollModeButton.querySelector("[data-step-icon]").hidden = scrollMode !== "step";
+    scrollModeButton.querySelector("[data-free-icon]").hidden = scrollMode !== "free";
+    scrollModeButton.classList.toggle("is-active", scrollMode === "step");
+    scrollModeButton.setAttribute("aria-pressed", String(scrollMode === "step"));
+    scrollModeButton.title = scrollMode === "free" ? "Free scrolling (click for one post at a time)" : "One post at a time (click for free scrolling)";
+    scrollModeButton.setAttribute("aria-label", scrollMode === "free" ? "Switch to one post at a time" : "Switch to free scrolling");
+  }
+  scrollModeButton?.addEventListener("click", () => updateScrollMode(scrollMode === "step" ? "free" : "step"));
+  const headerMenus = [...document.querySelectorAll(".category-menu, .settings-menu, .search-menu")];
+  const positionHeaderPanel = menu => {
+    if (!menu.open) return;
+    const trigger = menu.querySelector("summary").getBoundingClientRect();
+    const panel = menu.querySelector(".category-panel");
+    panel.style.left = `${Math.max(12, Math.min(trigger.left, window.innerWidth - panel.offsetWidth - 12))}px`;
+    panel.style.top = `${Math.max(12, Math.min(trigger.bottom + 8, window.innerHeight - panel.offsetHeight - 12))}px`;
+  };
+  headerMenus.forEach(menu => menu.addEventListener("toggle", () => {
+    if (menu.open) {
+      headerMenus.filter(other => other !== menu).forEach(other => { other.open = false; });
+      positionHeaderPanel(menu);
+      menu.querySelector("#search")?.focus();
+    }
+  }));
+  window.addEventListener("resize", () => headerMenus.forEach(positionHeaderPanel));
+  document.querySelectorAll('.settings-menu input[name="sort"]').forEach(input => input.addEventListener("change", () => {
+    input.form.requestSubmit();
+  }));
   document.querySelector(".shuffle-button")?.addEventListener("click", event => {
     event.currentTarget.form.method = "post";
+  });
+
+  const zoomStates = new WeakMap();
+  const pinchDistance = touches => Math.hypot(
+    touches[1].clientX - touches[0].clientX,
+    touches[1].clientY - touches[0].clientY,
+  );
+  const pinchCenter = (touches, frame) => {
+    const bounds = frame.getBoundingClientRect();
+    return {
+      x: (touches[0].clientX + touches[1].clientX) / 2 - bounds.left,
+      y: (touches[0].clientY + touches[1].clientY) / 2 - bounds.top,
+    };
+  };
+  const imagePoint = (touch, frame) => {
+    const bounds = frame.getBoundingClientRect();
+    return { x: touch.clientX - bounds.left, y: touch.clientY - bounds.top };
+  };
+  const renderInlineZoom = (image, state) => {
+    image.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`;
+    image.classList.toggle("is-zoomed", state.scale > 1.01);
+  };
+
+  feed.addEventListener("touchstart", event => {
+    const image = event.target.closest(".video-frame img");
+    if (!image) return;
+    const state = zoomStates.get(image) || { scale: 1, x: 0, y: 0, gesture: null };
+    zoomStates.set(image, state);
+    const frame = image.parentElement;
+    if (event.touches.length >= 2) {
+      event.preventDefault();
+      state.gesture = {
+        type: "pinch",
+        distance: pinchDistance(event.touches),
+        center: pinchCenter(event.touches, frame),
+        scale: state.scale,
+        x: state.x,
+        y: state.y,
+      };
+    } else if (event.touches.length === 1 && state.scale > 1.01) {
+      event.preventDefault();
+      state.gesture = { type: "pan", point: imagePoint(event.touches[0], frame), x: state.x, y: state.y };
+    }
+  }, { passive: false });
+
+  feed.addEventListener("touchmove", event => {
+    const image = event.target.closest(".video-frame img");
+    if (!image) return;
+    const state = zoomStates.get(image);
+    if (!state?.gesture) return;
+    const frame = image.parentElement;
+    if (event.touches.length >= 2 && state.gesture.type === "pinch") {
+      event.preventDefault();
+      const gesture = state.gesture;
+      const center = pinchCenter(event.touches, frame);
+      const scale = Math.max(0.2, gesture.scale * pinchDistance(event.touches) / Math.max(1, gesture.distance));
+      const ratio = scale / gesture.scale;
+      const imageCenterX = image.offsetLeft + image.offsetWidth / 2;
+      const imageCenterY = image.offsetTop + image.offsetHeight / 2;
+      state.scale = scale;
+      state.x = center.x - imageCenterX - (gesture.center.x - imageCenterX - gesture.x) * ratio;
+      state.y = center.y - imageCenterY - (gesture.center.y - imageCenterY - gesture.y) * ratio;
+      if (scale <= 1) {
+        state.scale = 1;
+        state.x = 0;
+        state.y = 0;
+      }
+      renderInlineZoom(image, state);
+    } else if (event.touches.length === 1 && state.gesture.type === "pan") {
+      event.preventDefault();
+      const point = imagePoint(event.touches[0], frame);
+      state.x = state.gesture.x + point.x - state.gesture.point.x;
+      state.y = state.gesture.y + point.y - state.gesture.point.y;
+      renderInlineZoom(image, state);
+    }
+  }, { passive: false });
+
+  const finishImageGesture = event => {
+    const image = event.target.closest(".video-frame img");
+    const state = image && zoomStates.get(image);
+    if (!state) return;
+    if (event.touches.length === 1 && state.scale > 1.01) {
+      state.gesture = { type: "pan", point: imagePoint(event.touches[0], image.parentElement), x: state.x, y: state.y };
+    } else {
+      state.gesture = null;
+    }
+  };
+  feed.addEventListener("touchend", finishImageGesture);
+  feed.addEventListener("touchcancel", finishImageGesture);
+
+  feed.addEventListener("click", event => {
+    if (!window.matchMedia("(hover: none)").matches) return;
+    if (event.target.closest(".post-actions")) return;
+    const card = event.target.closest(".clip-card");
+    feed.querySelectorAll(".clip-card.is-actions-visible").forEach(item => {
+      if (item !== card) item.classList.remove("is-actions-visible");
+    });
+    card?.classList.toggle("is-actions-visible");
   });
 
   feed.addEventListener("submit", async event => {
@@ -118,9 +246,8 @@
       const result = await response.json();
       const post = form.closest(".clip-card");
       button.classList.toggle("is-active", result.favorite);
-      if (!result.favorite && feed.dataset.favoriteFilter === "favorites") {
-        post.remove();
-        observeFeed();
+      if (!result.favorite && feed.dataset.favoriteFilter === "true") {
+        window.location.reload();
       } else {
         button.disabled = false;
       }
@@ -129,12 +256,7 @@
     }
   });
 
-  const searchDialog = document.querySelector("#search-dialog");
-  document.querySelector("#search-toggle")?.addEventListener("click", () => {
-    if (!searchDialog?.open) searchDialog?.showModal();
-    searchDialog?.querySelector('[name="q"]')?.focus();
-  });
-
   updateLayout(layout);
+  updateScrollMode(scrollMode);
 
 })();

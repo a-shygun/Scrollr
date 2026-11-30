@@ -5,6 +5,7 @@ __pycache__/
 
 # Local database and collected static files
 *.sqlite3
+/staticfiles/
 /var/static/*
 /var/local-media
 /var/nginx-access.log
@@ -32,4 +33,5 @@ __pycache__/
 # Local settings and macOS files
 .env
 .env.*
+!.env.example
 .DS_Store

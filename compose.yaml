@@ -1,0 +1,17 @@
+services:
+  scrollr:
+    build: .
+    ports:
+      - "${SCROLLR_PORT:-8000}:8000"
+    environment:
+      DJANGO_DEBUG: "false"
+      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}"
+      ALLOWED_HOSTS: "${ALLOWED_HOSTS:-localhost,127.0.0.1}"
+      DATA_ROOT: /media
+      DATABASE_PATH: /state/db.sqlite3
+      WHITENOISE_MAX_AGE: "0"
+    volumes:
+      - ./manage.py:/app/manage.py
+      - ./scrollr:/app/scrollr
+      - "${DATA_DIR:-./data}:/media"
+      - "${STATE_DIR:-./var/docker}:/state"
