@@ -9,39 +9,17 @@ from django.shortcuts import render
 from django.views.static import serve
 from django.views.decorators.http import require_POST
 from pathlib import Path
+from django.core.management import call_command
 
 from scrollr.models import LibraryFolder, Post
-
-
-def configured_media_subpath():
-    try:
-        stored = settings.MEDIA_SUBPATH_PATH.read_text(encoding="utf-8").strip()
-    except OSError:
-        return ""
-    if not stored:
-        return ""
-    root = settings.DATA_ROOT.resolve()
-    candidate = (root / stored).resolve()
-    if candidate.is_relative_to(root) and candidate.is_dir():
-        relative = candidate.relative_to(root)
-        return "" if relative == Path(".") else relative.as_posix()
-    return ""
+from scrollr.media_paths import get_media_path, get_media_path_label, resolve_media_path
 
 
 def index(request):
-    media_subpath = configured_media_subpath()
-    posts = Post.objects.all()
-    if media_subpath:
-        posts = posts.filter(path__startswith=f"{media_subpath}/")
-    posts = posts.order_by("path")
+    posts = Post.objects.all().order_by("path")
     categories = set(posts.order_by().values_list("category", flat=True).distinct().order_by("category"))
     folder_paths = set(LibraryFolder.objects.values_list("path", flat=True))
-    if media_subpath:
-        folder_paths = {path for path in folder_paths if path.startswith(f"{media_subpath}/")}
-        relative_folders = {path: path[len(media_subpath) + 1:] for path in folder_paths}
-        categories.discard(media_subpath.split("/", 1)[0])
-    else:
-        relative_folders = {path: path for path in folder_paths}
+    relative_folders = {path: path for path in folder_paths}
     top_level_folders = {path for path in relative_folders.values() if "/" not in path}
     parents = {path.rpartition("/")[0] for path in relative_folders.values() if "/" in path}
     categories.difference_update(top_level_folders)
@@ -91,20 +69,17 @@ def index(request):
         posts = posts.order_by(shuffled_order, "path")
 
     page_obj = Paginator(posts, 50).get_page(request.GET.get("page"))
-    bundled = (settings.BASE_DIR / "data").resolve()
     return render(request, "scrollr/index.html", {
         "page_obj": page_obj,
         "category_options": [{"name": "Favorites", "value": "favorites"}] + category_options,
         "query": query,
         "sort_by": sort_by,
-        "media_subpath": media_subpath,
-        "media_mount_path": str(settings.DATA_ROOT.resolve()),
-        "current_media_path": str(settings.DATA_ROOT.resolve() / media_subpath),
+        "current_media_path": get_media_path_label(),
+        "media_path_root": str(settings.HOST_MEDIA_ROOT or Path.home()),
         "media_root_notice": request.session.pop("media_root_notice", ""),
         "selected_category": selected,
         "selected_category_count": len(selected),
         "has_favorites_filter": "favorites" in selected,
-        "can_delete_posts": settings.DATA_ROOT.resolve() != bundled,
         "page_range": page_obj.paginator.get_elided_page_range(page_obj.number),
     })
 
@@ -123,29 +98,29 @@ def shuffle_posts(request):
 
 @require_POST
 def set_media_root(request):
-    root = settings.DATA_ROOT.resolve()
     raw_path = request.POST.get("media_path", "").strip()
-    entered_path = Path(raw_path).expanduser() if raw_path else root
-    candidate = entered_path.resolve() if entered_path.is_absolute() else (root / entered_path).resolve()
+    host_root = Path(settings.HOST_MEDIA_ROOT or Path.home()).expanduser().resolve()
+    candidate = Path(raw_path).expanduser().resolve() if raw_path else Path(settings.DEFAULT_MEDIA_PATH).expanduser().resolve()
 
-    if not candidate.is_relative_to(root):
-        request.session["media_root_notice"] = f"Choose a folder inside the mounted media directory ({root})."
-    elif not candidate.is_dir():
-        request.session["media_root_notice"] = f"Folder not found: {raw_path or root}"
+    if not candidate.is_relative_to(host_root):
+        request.session["media_root_notice"] = (
+            f"Choose a folder inside the mounted host directory ({host_root})."
+        )
+    elif not resolve_media_path(candidate).is_dir():
+        request.session["media_root_notice"] = f"That folder is not available to Scrollr: {candidate}"
     else:
-        relative = candidate.relative_to(root)
-        relative_path = "" if relative == Path(".") else relative.as_posix()
         try:
             settings.MEDIA_SUBPATH_PATH.parent.mkdir(parents=True, exist_ok=True)
-            settings.MEDIA_SUBPATH_PATH.write_text(relative_path, encoding="utf-8")
+            settings.MEDIA_SUBPATH_PATH.write_text(str(candidate), encoding="utf-8")
+            call_command("sync_library")
             request.session["media_root_notice"] = f"Media folder set to {candidate}"
-        except OSError:
-            request.session["media_root_notice"] = "Could not save the media folder setting."
+        except Exception as error:
+            request.session["media_root_notice"] = f"Could not scan that folder: {error}"
     return redirect("index")
 
 
 def serve_media(request, path):
-    return serve(request, path, document_root=settings.DATA_ROOT)
+    return serve(request, path, document_root=get_media_path())
 
 
 @require_POST
@@ -158,14 +133,34 @@ def toggle_favorite(request, path):
 
 @require_POST
 def delete_media(request, path):
+    post = Post.objects.filter(path=path).first()
+    if post is None:
+        return JsonResponse({"error": "Media was not found in the library."}, status=404)
+
+    relative_path = Path(path)
+    if relative_path.is_absolute() or ".." in relative_path.parts:
+        return JsonResponse({"error": "Invalid media path."}, status=400)
+
+    root = get_media_path().resolve()
+    media_file = root / relative_path
     try:
-        (settings.DATA_ROOT / path).unlink(missing_ok=True)
+        resolved_file = media_file.resolve(strict=True)
     except OSError:
-        return JsonResponse({"error": "Could not delete the media file"}, status=500)
-    Post.objects.filter(path=path).delete()
-    folder = path.rpartition("/")[0]
-    while folder:
+        return JsonResponse({"error": "Media file was not found."}, status=404)
+
+    if not resolved_file.is_relative_to(root) or not resolved_file.is_file():
+        return JsonResponse({"error": "Invalid media path."}, status=400)
+
+    try:
+        media_file.unlink()
+    except OSError:
+        return JsonResponse({"error": "Could not delete the media file."}, status=500)
+
+    post.delete()
+    folder = relative_path.parent.as_posix()
+    while folder not in {"", "."}:
         if not Post.objects.filter(path__startswith=f"{folder}/").exists():
             LibraryFolder.objects.filter(path=folder).delete()
-        folder = folder.rpartition("/")[0]
+        folder = Path(folder).parent.as_posix()
+
     return JsonResponse({"deleted": True})

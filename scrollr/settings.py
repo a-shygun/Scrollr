@@ -53,7 +53,7 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 WHITENOISE_MAX_AGE = int(os.environ.get("WHITENOISE_MAX_AGE", "60"))
 MEDIA_URL = "/media/"
-DATA_ROOT = Path(os.environ.get("DATA_ROOT", BASE_DIR / "data")).expanduser()
-if not DATA_ROOT.is_absolute():
-    DATA_ROOT = BASE_DIR / DATA_ROOT
-MEDIA_SUBPATH_PATH = Path(os.environ.get("MEDIA_SUBPATH_PATH", DATABASES["default"]["NAME"].parent / "media-subpath.txt"))
+HOST_MEDIA_ROOT = os.environ.get("HOST_MEDIA_ROOT", "").strip() or None
+HOST_MEDIA_CONTAINER_ROOT = os.environ.get("HOST_MEDIA_CONTAINER_ROOT", "/host-user")
+DEFAULT_MEDIA_PATH = Path(os.environ.get("DEFAULT_MEDIA_PATH", BASE_DIR / "data")).expanduser()
+MEDIA_SUBPATH_PATH = Path(os.environ.get("MEDIA_SUBPATH_PATH", DATABASES["default"]["NAME"].parent / "media-path.txt"))

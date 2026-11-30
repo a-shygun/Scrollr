@@ -6,6 +6,7 @@ __pycache__/
 # Local database and collected static files
 *.sqlite3
 /staticfiles/
+/var/docker/
 /var/static/*
 /var/local-media
 /var/nginx-access.log

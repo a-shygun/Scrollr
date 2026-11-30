@@ -28,7 +28,6 @@
     videoObserver?.disconnect();
     videoObserver = new IntersectionObserver(entries => entries.forEach(({ target, isIntersecting, intersectionRatio }) => {
       if (isIntersecting && intersectionRatio >= 0.35) {
-        target.muted = true;
         if (target.preload === "none") target.preload = "metadata";
         target.play().catch(() => { });
       } else {
@@ -83,6 +82,7 @@
       menu.querySelector("#search")?.focus();
     }
   }));
+  headerMenus.filter(menu => menu.open).forEach(positionHeaderPanel);
   window.addEventListener("resize", () => headerMenus.forEach(positionHeaderPanel));
   document.querySelectorAll('.settings-menu input[name="sort"]').forEach(input => input.addEventListener("change", () => {
     input.form.requestSubmit();
@@ -103,21 +103,23 @@
       y: (touches[0].clientY + touches[1].clientY) / 2 - bounds.top,
     };
   };
-  const imagePoint = (touch, frame) => {
+  const mediaPoint = (touch, frame) => {
     const bounds = frame.getBoundingClientRect();
     return { x: touch.clientX - bounds.left, y: touch.clientY - bounds.top };
   };
-  const renderInlineZoom = (image, state) => {
-    image.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`;
-    image.classList.toggle("is-zoomed", state.scale > 1.01);
+  const renderInlineZoom = (media, state) => {
+    media.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`;
+    const zoomed = state.scale > 1.01;
+    media.classList.toggle("is-zoomed", zoomed);
+    media.closest(".clip-card")?.classList.toggle("is-zoomed", zoomed);
   };
 
   feed.addEventListener("touchstart", event => {
-    const image = event.target.closest(".video-frame img");
-    if (!image) return;
-    const state = zoomStates.get(image) || { scale: 1, x: 0, y: 0, gesture: null };
-    zoomStates.set(image, state);
-    const frame = image.parentElement;
+    const media = event.target.closest(".video-frame img, .video-frame video");
+    if (!media) return;
+    const state = zoomStates.get(media) || { scale: 1, x: 0, y: 0, gesture: null };
+    zoomStates.set(media, state);
+    const frame = media.parentElement;
     if (event.touches.length >= 2) {
       event.preventDefault();
       state.gesture = {
@@ -130,24 +132,24 @@
       };
     } else if (event.touches.length === 1 && state.scale > 1.01) {
       event.preventDefault();
-      state.gesture = { type: "pan", point: imagePoint(event.touches[0], frame), x: state.x, y: state.y };
+      state.gesture = { type: "pan", point: mediaPoint(event.touches[0], frame), x: state.x, y: state.y };
     }
   }, { passive: false });
 
   feed.addEventListener("touchmove", event => {
-    const image = event.target.closest(".video-frame img");
-    if (!image) return;
-    const state = zoomStates.get(image);
+    const media = event.target.closest(".video-frame img, .video-frame video");
+    if (!media) return;
+    const state = zoomStates.get(media);
     if (!state?.gesture) return;
-    const frame = image.parentElement;
+    const frame = media.parentElement;
     if (event.touches.length >= 2 && state.gesture.type === "pinch") {
       event.preventDefault();
       const gesture = state.gesture;
       const center = pinchCenter(event.touches, frame);
       const scale = Math.max(0.2, gesture.scale * pinchDistance(event.touches) / Math.max(1, gesture.distance));
       const ratio = scale / gesture.scale;
-      const imageCenterX = image.offsetLeft + image.offsetWidth / 2;
-      const imageCenterY = image.offsetTop + image.offsetHeight / 2;
+      const imageCenterX = media.offsetLeft + media.offsetWidth / 2;
+      const imageCenterY = media.offsetTop + media.offsetHeight / 2;
       state.scale = scale;
       state.x = center.x - imageCenterX - (gesture.center.x - imageCenterX - gesture.x) * ratio;
       state.y = center.y - imageCenterY - (gesture.center.y - imageCenterY - gesture.y) * ratio;
@@ -156,22 +158,22 @@
         state.x = 0;
         state.y = 0;
       }
-      renderInlineZoom(image, state);
+      renderInlineZoom(media, state);
     } else if (event.touches.length === 1 && state.gesture.type === "pan") {
       event.preventDefault();
-      const point = imagePoint(event.touches[0], frame);
+      const point = mediaPoint(event.touches[0], frame);
       state.x = state.gesture.x + point.x - state.gesture.point.x;
       state.y = state.gesture.y + point.y - state.gesture.point.y;
-      renderInlineZoom(image, state);
+      renderInlineZoom(media, state);
     }
   }, { passive: false });
 
   const finishImageGesture = event => {
-    const image = event.target.closest(".video-frame img");
-    const state = image && zoomStates.get(image);
+    const media = event.target.closest(".video-frame img, .video-frame video");
+    const state = media && zoomStates.get(media);
     if (!state) return;
     if (event.touches.length === 1 && state.scale > 1.01) {
-      state.gesture = { type: "pan", point: imagePoint(event.touches[0], image.parentElement), x: state.x, y: state.y };
+      state.gesture = { type: "pan", point: mediaPoint(event.touches[0], media.parentElement), x: state.x, y: state.y };
     } else {
       state.gesture = null;
     }
@@ -180,13 +182,50 @@
   feed.addEventListener("touchcancel", finishImageGesture);
 
   feed.addEventListener("click", event => {
-    if (!window.matchMedia("(hover: none)").matches) return;
+    const button = event.target.closest("[data-audio-toggle]");
+    if (!button) return;
+    const video = button.closest(".clip-card")?.querySelector("video");
+    if (!video) return;
+    video.muted = !video.muted;
+    const muted = video.muted;
+    button.setAttribute("aria-pressed", String(!muted));
+    button.setAttribute("aria-label", muted ? "Unmute video" : "Mute video");
+    button.title = muted ? "Unmute video" : "Mute video";
+    button.querySelector(".icon-audio-on").hidden = muted;
+    button.querySelector(".icon-audio-off").hidden = !muted;
+  });
+
+  const deleteConfirmTimers = new WeakMap();
+  feed.addEventListener("click", event => {
     if (event.target.closest(".post-actions")) return;
     const card = event.target.closest(".clip-card");
-    feed.querySelectorAll(".clip-card.is-actions-visible").forEach(item => {
-      if (item !== card) item.classList.remove("is-actions-visible");
-    });
-    card?.classList.toggle("is-actions-visible");
+    const frame = card?.querySelector(".video-frame");
+    if (!card || !frame) return;
+
+    const bounds = frame.getBoundingClientRect();
+    const position = (event.clientX - bounds.left) / bounds.width;
+    if (position < 1 / 3) {
+      event.preventDefault();
+      const pendingTimer = deleteConfirmTimers.get(card);
+      if (pendingTimer) {
+        clearTimeout(pendingTimer);
+        deleteConfirmTimers.delete(card);
+        delete card.dataset.deletePending;
+        card.querySelector(".delete-form")?.requestSubmit();
+      } else {
+        card.dataset.deletePending = "true";
+        deleteConfirmTimers.set(card, setTimeout(() => {
+          deleteConfirmTimers.delete(card);
+          delete card.dataset.deletePending;
+        }, 900));
+      }
+      return;
+    }
+
+    if (position > 2 / 3) {
+      event.preventDefault();
+      card.querySelector(".favorite-form")?.requestSubmit();
+    }
   });
 
   feed.addEventListener("submit", async event => {
@@ -239,6 +278,8 @@
       undoButton.addEventListener("click", restorePost, { once: true });
       return;
     }
+    if (form.dataset.pending === "true") return;
+    form.dataset.pending = "true";
     button.disabled = true;
     try {
       const response = await postForm(form);
@@ -246,13 +287,16 @@
       const result = await response.json();
       const post = form.closest(".clip-card");
       button.classList.toggle("is-active", result.favorite);
+      post.classList.toggle("is-favorite", result.favorite);
       if (!result.favorite && feed.dataset.favoriteFilter === "true") {
         window.location.reload();
       } else {
         button.disabled = false;
+        delete form.dataset.pending;
       }
     } catch {
       button.disabled = false;
+      delete form.dataset.pending;
     }
   });
 

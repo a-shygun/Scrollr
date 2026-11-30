@@ -4,14 +4,7 @@ Scrollr is a photo and video library. Docker Compose is the supported way to run
 
 ## Start Scrollr
 
-If you don't already have a `.env` file, copy the template. Generate a secret:
-
-```sh
-cp -n .env.example .env
-openssl rand -hex 32
-```
-
-Put the generated value in `DJANGO_SECRET_KEY` and set `DATA_DIR` to your media folder in `.env`. If you access Scrollr from a phone, add your computer's LAN IP to `ALLOWED_HOSTS` there too.
+No `.env` file is required to start Scrollr. The container generates a secret on first startup and saves it in the persistent state directory. By default, Docker mounts your home directory read-write and Scrollr uses this repository's `data/` folder. In Settings, you can choose any existing folder under your home directory. To use a different host root, copy `.env.example` to `.env` and set `SCROLLR_HOST_ROOT` there.
 
 With Docker Desktop running, start the app from the project folder:
 
@@ -19,7 +12,7 @@ With Docker Desktop running, start the app from the project folder:
 docker compose up --build
 ```
 
-Open <http://127.0.0.1:8000>. By default, Compose mounts the repository's `data/` folder as the media folder. Set `DATA_DIR` in `.env` to use another host folder. Scrollr saves its SQLite database under the folder configured by `STATE_DIR` (default `./var/docker`). Both stay on your computer when the container stops. You can also change the published port with `SCROLLR_PORT`.
+Open <http://127.0.0.1:8000>. Scrollr saves its SQLite database, favorites, and media folder setting under the folder configured by `STATE_DIR` (default `./var/docker`). This state folder is ignored by Git and stays on your computer when the container is recreated. You can also change the published port with `SCROLLR_PORT`.
 
 The project code and templates are mounted into the container. After editing Python, templates, or styles, restart the service to load the changes without rebuilding the image:
 
@@ -35,8 +28,14 @@ Stop Scrollr with `Ctrl+C`, or run `docker compose down`. Neither command remove
 
 - Filter by multiple categories, including nested folders.
 - Sort alphabetically by title or by file size, largest first.
-- Choose a media folder inside the mounted media directory from Settings by entering its `/media/...` path; the choice is saved in the persistent state directory and remains active across restarts.
-- Pinch images to zoom on a phone; drag with one finger to pan while zoomed.
+- Choose an absolute media folder path in Settings; the choice is saved in the persistent state directory and remains active across restarts. Paths must be under the mounted host root (your home directory by default).
+- Pinch images and videos to zoom on a phone; drag with one finger to pan while zoomed. Zoomed media can extend beyond its post.
+- Click or tap the right third of a post to favorite it; favorites show a red heart in the top-right corner.
+- Double-click or double-tap the left third of a post to delete it. The delete action has a five-second undo window.
+- Videos start muted. Use the audio button at the bottom right of a video to unmute or mute it.
+- Media titles and categories appear as separate lines at the bottom left when a post is hovered.
 - Search video descriptions indexed from sibling `<video-name>.info.json` files or `<video-name>.description` files.
 
 The container runs database migrations, syncs media metadata, and collects static files on startup. Restart it after adding media so new files and updated file sizes are indexed.
+
+The Settings path field scans the selected folder immediately. Scrollr can delete files from the selected media folder, so the Docker media mount is read-write.

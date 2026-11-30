@@ -155,6 +155,8 @@ button {
 .icon-scroll-free { mask-image: url("icons/scroll-free.svg"); -webkit-mask-image: url("icons/scroll-free.svg") }
 .icon-favorite { mask-image: url("icons/favorite.svg"); -webkit-mask-image: url("icons/favorite.svg") }
 .icon-delete { mask-image: url("icons/delete.svg"); -webkit-mask-image: url("icons/delete.svg") }
+.icon-audio-on { mask-image: url("icons/audio-on.svg"); -webkit-mask-image: url("icons/audio-on.svg") }
+.icon-audio-off { mask-image: url("icons/audio-off.svg"); -webkit-mask-image: url("icons/audio-off.svg") }
 .icon[hidden] { display: none; }
 
 .post-action .icon {
@@ -430,10 +432,38 @@ main:has(.mosaic-feed) {
   width: 100%;
   margin: 0 0 var(--mosaic-gap, 4px);
   vertical-align: top;
-  overflow: hidden;
+  overflow: visible;
   break-inside: avoid;
   border: 1px solid #292a30;
   background: #111216;
+}
+
+.clip-card.is-zoomed { z-index: 20; }
+.clip-card.is-favorite::after {
+  position: absolute;
+  z-index: 7;
+  top: 9px;
+  right: 12px;
+  color: #ff315b;
+  content: "♥";
+  font: 24px/1 sans-serif;
+  pointer-events: none;
+  text-shadow: 0 1px 5px #000b;
+}
+.clip-card[data-delete-pending]::before {
+  position: absolute;
+  z-index: 8;
+  top: 50%;
+  left: 16.67%;
+  padding: 7px 10px;
+  transform: translate(-50%, -50%);
+  border: 1px solid #ffffff35;
+  border-radius: 20px;
+  background: #08090bd9;
+  color: #fff;
+  content: "Tap again to delete";
+  font-size: 10px;
+  pointer-events: none;
 }
 
 .mosaic-feed .clip-card {
@@ -446,7 +476,7 @@ main:has(.mosaic-feed) {
   position: relative;
   width: 100%;
   container-type: inline-size;
-  overflow: hidden;
+  overflow: visible;
   background: #08090b;
   touch-action: pan-y
 }
@@ -466,19 +496,21 @@ main:has(.mosaic-feed) {
   -webkit-touch-callout: none;
 }
 
-.video-frame img { transform-origin: center; }
-.video-frame img.is-zoomed { position: relative; z-index: 3; }
+.video-frame img,
+.video-frame video { transform-origin: center; }
+.video-frame img.is-zoomed,
+.video-frame video.is-zoomed { position: relative; z-index: 3; }
 
 .card-caption {
   position: absolute;
   z-index: 4;
-  right: 0;
   bottom: 0;
   left: 0;
   display: flex;
-  width: 100%;
-  align-items: baseline;
-  gap: 8px;
+  width: calc(100% - 52px);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
   padding: 22px 10px 12px;
   background: none;
   color: #fff;
@@ -495,6 +527,7 @@ main:has(.mosaic-feed) {
 
 .card-caption strong,
 .card-caption span {
+  width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap
@@ -513,11 +546,12 @@ main:has(.mosaic-feed) {
 .post-actions {
   position: absolute;
   z-index: 6;
-  top: 10px;
+  top: auto;
+  bottom: 10px;
   right: 10px;
   display: flex;
   flex-direction: row;
-  align-items: flex-end;
+  align-items: center;
   gap: clamp(3px, 1.5cqw, 6px);
   opacity: 0;
   pointer-events: none;
@@ -525,14 +559,12 @@ main:has(.mosaic-feed) {
 }
 
 .clip-card:hover .post-actions,
-.clip-card:focus-within .post-actions,
-.clip-card.is-actions-visible .post-actions {
+.clip-card:focus-within .post-actions {
   opacity: 1;
   pointer-events: auto;
 }
 
-.post-action-form.favorite-form { order: 2; }
-.post-action-form.delete-form { order: 1; }
+.action-proxy { display: none; }
 
 .delete-undo-state {
   display: flex;
@@ -561,53 +593,26 @@ main:has(.mosaic-feed) {
   cursor: pointer;
 }
 
-.post-action-form {
-  display: flex;
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent
-}
-
 .post-action {
   display: grid;
-  width: clamp(50px, 21cqw, 68px);
-  aspect-ratio: 1.5 / 1;
+  width: clamp(30px, 10cqw, 36px);
+  height: clamp(30px, 10cqw, 36px);
   place-items: center;
   padding: 0;
-  border: 1px solid #ffffff45;
-  border-radius: 0;
-  background: #111216a6;
+  border: 1px solid #ffffff30;
+  border-radius: 50%;
+  background: #11121680;
   color: #fff;
-  opacity: 1;
+  opacity: .62;
   cursor: pointer;
   transition: opacity .15s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease;
 }
 
-.post-action-form.delete-form {
-  position: static;
-}
+.post-action:hover,
+.post-action:focus-visible { opacity: .95; }
 
-.clip-card:hover .post-actions .post-action,
-.clip-card:focus-within .post-actions .post-action,
-.clip-card.is-actions-visible .post-actions .post-action {
-  opacity: 1;
-}
-
-.post-action.favorite-action.is-active {
-  border-color: #ffc0cb;
-  background: #e85d75;
-  color: #fff8fa;
-  box-shadow: 0 0 0 2px #e85d7566, 0 0 16px #e85d7580;
-  transform: scale(1.08);
-}
-
-.post-action.delete-action:hover,
-.post-action.delete-action:focus-visible {
-  border-color: #ffc0cb;
-  color: #ffc0cb;
-  opacity: 1;
+@media (hover: none) {
+  .post-actions { opacity: 1; pointer-events: auto; }
 }
 
 .pagination {

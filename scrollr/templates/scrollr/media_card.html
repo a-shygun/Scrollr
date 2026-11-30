@@ -1,4 +1,4 @@
-<article id="post-{{ item.id }}" class="clip-card">
+<article id="post-{{ item.id }}" class="clip-card{% if item.is_favorite %} is-favorite{% endif %}">
   <div class="video-frame">
     {% if item.is_vid %}
       <video src="{{ item.url }}" playsinline webkit-playsinline autoplay loop preload="none" muted></video>

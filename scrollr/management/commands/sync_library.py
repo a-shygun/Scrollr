@@ -1,9 +1,9 @@
-from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 import json
 
 from scrollr.models import LibraryFolder, Post
+from scrollr.media_paths import get_media_path
 
 VIDEO_EXTENSIONS = {".mp4", ".m4v", ".webm", ".mov", ".mkv", ".avi"}
 MEDIA_EXTENSIONS = VIDEO_EXTENSIONS | {".jpg", ".jpeg", ".png", ".webp", ".gif"}
@@ -31,20 +31,22 @@ def video_description(file):
 
 
 class Command(BaseCommand):
-    help = "Add media files from DATA_ROOT that are not in the database yet."
+    help = "Sync media files from the selected media folder."
 
     def handle(self, *args, **options):
-        root = settings.DATA_ROOT.resolve()
+        root = get_media_path().resolve()
         if not root.is_dir():
             raise CommandError(f"Media folder not found: {root}")
 
         added = 0
         folder_paths = set()
+        seen_paths = set()
         for file in root.rglob("*"):
             if not file.is_file() or file.suffix.lower() not in MEDIA_EXTENSIONS:
                 continue
 
             relative = file.relative_to(root).as_posix()
+            seen_paths.add(relative)
             parts = file.relative_to(root).parts
             folder_paths.update("/".join(parts[:depth]) for depth in range(1, len(parts)))
             defaults = {
@@ -60,9 +62,10 @@ class Command(BaseCommand):
             )
             if not created:
                 update_fields = []
-                if defaults["file_size"] != post.file_size:
-                    post.file_size = defaults["file_size"]
-                    update_fields.append("file_size")
+                for field in ("title", "category", "is_vid", "file_size"):
+                    if getattr(post, field) != defaults[field]:
+                        setattr(post, field, defaults[field])
+                        update_fields.append(field)
                 if post.is_vid and defaults["description"] != post.description:
                     post.description = defaults["description"]
                     update_fields.append("description")
@@ -71,6 +74,10 @@ class Command(BaseCommand):
             added += created
 
         with transaction.atomic():
+            stale_paths = set(Post.objects.values_list("path", flat=True)) - seen_paths
+            stale_paths = sorted(stale_paths)
+            for start in range(0, len(stale_paths), 500):
+                Post.objects.filter(path__in=stale_paths[start:start + 500]).delete()
             LibraryFolder.objects.all().delete()
             LibraryFolder.objects.bulk_create(
                 (LibraryFolder(path=path) for path in sorted(folder_paths)),

@@ -1,20 +1,16 @@
 <div class="post-actions">
-  <form class="post-action-form favorite-form" method="post" action="{% url 'favorite' item.path %}">
+  <form class="action-proxy favorite-form" method="post" action="{% url 'favorite' item.path %}">
     {% csrf_token %}
-    <button type="submit"
-      class="post-action favorite-action{% if item.is_favorite %} is-active{% endif %}"
-      title="{% if item.is_favorite %}
-        Remove from favorites
-      {% else %}
-        Add to favorites
-      {% endif %}">
-      <span class="icon icon-favorite"></span>
-    </button>
+    <button type="submit" aria-label="Toggle favorite"></button>
   </form>
-  {% if can_delete_posts %}
-    <form class="post-action-form delete-form" method="post" action="{% url 'delete_post' item.path %}">
-      {% csrf_token %}
-      <button type="submit" class="post-action delete-action" title="Delete post and file"><span class="icon icon-delete"></span></button>
-    </form>
+  <form class="action-proxy delete-form" method="post" action="{% url 'delete_post' item.path %}">
+    {% csrf_token %}
+    <button type="submit" aria-label="Delete media"></button>
+  </form>
+  {% if item.is_vid %}
+    <button type="button" class="post-action audio-action" data-audio-toggle aria-label="Unmute video" aria-pressed="false" title="Unmute video">
+      <span class="icon icon-audio-on" hidden></span>
+      <span class="icon icon-audio-off"></span>
+    </button>
   {% endif %}
 </div>

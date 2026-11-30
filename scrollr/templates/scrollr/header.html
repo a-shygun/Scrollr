@@ -29,16 +29,16 @@
           </div>
         </div>
       </details>
-      <details class="settings-menu">
+      <details class="settings-menu"{% if media_root_notice %} open{% endif %}>
         <summary class="settings-wrap" title="Settings" aria-label="Settings">
           <span class="icon icon-settings"></span>
         </summary>
         <div class="category-panel settings-panel">
           <section class="settings-section">
             <strong>Media folder</strong>
-            <p class="media-root-help">Enter a folder path inside {{ media_mount_path }}. Use the mount path itself to show the whole library.</p>
+            <p class="media-root-help">Choose any folder under {{ media_path_root }}. The folder is saved with this library.</p>
             <div class="media-root-controls">
-              <input form="media-root-form" id="media-root-path" name="media_path" type="text" value="{{ current_media_path }}" placeholder="{{ media_mount_path }}" autocomplete="off" />
+              <input form="media-root-form" id="media-root-path" name="media_path" type="text" value="{{ current_media_path }}" placeholder="/Users/you/Movies" autocomplete="off" />
               <button form="media-root-form" type="submit">Save</button>
             </div>
             {% if media_root_notice %}<p class="media-root-notice">{{ media_root_notice }}</p>{% endif %}
