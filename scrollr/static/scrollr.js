@@ -4,9 +4,16 @@
 
   let layout = localStorage.getItem("scrollr-layout") || "mosaic";
   if (layout === "single") layout = "column";
+  if (!new Set(["mosaic", "column", "swipe"]).has(layout)) layout = "mosaic";
   let scrollMode = localStorage.getItem("scrollr-scroll-mode") || "step";
   let videoObserver;
   let masonryObserver;
+  let continuousPageLoad = null;
+  let swipePointer = null;
+  let swipeScrollFrame = null;
+  let suppressSwipeClick = null;
+  const swipeOverlayTimers = new WeakMap();
+  const resultCount = document.querySelector(".result-count");
 
   const postForm = (form, body = new FormData(form)) => fetch(form.action, {
     method: "POST",
@@ -18,10 +25,131 @@
     layout = next;
     localStorage.setItem("scrollr-layout", layout);
     feed.className = `feed ${layout}-feed`;
+    document.documentElement.classList.toggle("swipe-mode", layout === "swipe");
     document.querySelectorAll("[data-layout]").forEach(button => {
       button.classList.toggle("is-active", button.dataset.layout === layout);
+      button.setAttribute("aria-pressed", String(button.dataset.layout === layout));
     });
+    if (layout !== "swipe") {
+      swipeCards().forEach(card => {
+        card.classList.remove("is-actions-visible");
+        card.querySelectorAll(".swipe-feedback [data-swipe-feedback]").forEach(label => {
+          label.style.opacity = "";
+        });
+        clearTimeout(swipeOverlayTimers.get(card));
+        swipeOverlayTimers.delete(card);
+      });
+    }
+    if (layout === "swipe") {
+      if (!feed.querySelector(".clip-card.is-current")) initializeSwipePosition();
+      updateCurrentSwipeCard();
+    }
+    updateSwipeControls();
     observeFeed();
+  }
+
+  function swipeCards() {
+    return [...feed.querySelectorAll(":scope > .clip-card")];
+  }
+
+  function initializeSwipePosition() {
+    const cards = swipeCards();
+    if (!cards.length) {
+      updateSwipeControls();
+      return;
+    }
+    const startAtEnd = new URLSearchParams(window.location.search).get("swipe_position") === "last";
+    const card = cards[startAtEnd ? cards.length - 1 : 0];
+    setSwipeCard(card, false);
+    if (startAtEnd) card.scrollIntoView({ behavior: "auto", block: "center" });
+  }
+
+  function setSwipeCard(card, shouldObserve = true) {
+    const cards = swipeCards();
+    cards.forEach(item => {
+      item.classList.remove("is-current", "is-dragging", "is-actions-visible");
+      item.style.removeProperty("transform");
+      delete item.dataset.swipeDirection;
+      clearTimeout(swipeOverlayTimers.get(item));
+      swipeOverlayTimers.delete(item);
+      item.querySelectorAll("[data-swipe-feedback]").forEach(label => { label.style.opacity = ""; });
+    });
+    if (card && feed.contains(card)) card.classList.add("is-current");
+    updateSwipeControls();
+    if (shouldObserve) observeFeed();
+  }
+
+  function pageLink(direction) {
+    const links = [...document.querySelectorAll(".pagination a")];
+    if (direction > 0) {
+      return links.find(link => link.hasAttribute("data-continuous-next"))
+        || links.find(link => link.textContent.trim().toLowerCase() === "next");
+    }
+    return links.find(link => link.textContent.trim().toLowerCase() === "previous");
+  }
+
+  function updateSwipeControls() {
+    const empty = feed.querySelector("[data-swipe-empty]");
+    if (empty) empty.hidden = layout !== "swipe" || swipeCards().length > 0;
+  }
+
+  function revealSwipeOverlays(card) {
+    if (!card || layout !== "swipe") return;
+    card.classList.add("is-actions-visible");
+    card.querySelectorAll(".swipe-feedback [data-swipe-feedback]").forEach(label => {
+      label.style.opacity = ".55";
+    });
+    clearTimeout(swipeOverlayTimers.get(card));
+    swipeOverlayTimers.set(card, setTimeout(() => {
+      card.classList.remove("is-actions-visible");
+      card.querySelectorAll(".swipe-feedback [data-swipe-feedback]").forEach(label => {
+        label.style.opacity = "";
+      });
+      swipeOverlayTimers.delete(card);
+    }, 3000));
+  }
+
+  function updateCurrentSwipeCard() {
+    if (layout !== "swipe") return;
+    const cards = swipeCards();
+    if (!cards.length) {
+      updateSwipeControls();
+      return;
+    }
+    const viewportCenter = window.innerHeight / 2;
+    let closest = cards[0];
+    let closestDistance = Infinity;
+    cards.forEach(card => {
+      const bounds = card.getBoundingClientRect();
+      const distance = Math.abs(bounds.top + bounds.height / 2 - viewportCenter);
+      if (distance < closestDistance) {
+        closest = card;
+        closestDistance = distance;
+      }
+    });
+    cards.forEach(card => {
+      card.classList.toggle("is-current", card === closest);
+      if (card !== closest) {
+        card.classList.remove("is-actions-visible");
+        card.querySelectorAll(".swipe-feedback [data-swipe-feedback]").forEach(label => {
+          label.style.opacity = "";
+        });
+        clearTimeout(swipeOverlayTimers.get(card));
+        swipeOverlayTimers.delete(card);
+      }
+    });
+    updateSwipeControls();
+  }
+
+  function updateResultCountAfterDelete() {
+    if (!resultCount) return;
+    const current = Number(resultCount.dataset.count);
+    if (!Number.isFinite(current)) return;
+    const next = Math.max(0, current - 1);
+    resultCount.dataset.count = String(next);
+    resultCount.textContent = String(next);
+    resultCount.setAttribute("aria-label", `${next} ${next === 1 ? "post" : "posts"}`);
+    resultCount.title = `${next} ${next === 1 ? "post" : "posts"}`;
   }
 
   function observeFeed() {
@@ -33,6 +161,17 @@
         updateVideoLoading(target);
         target.play().catch(() => { });
       } else {
+        const card = target.closest(".clip-card");
+        const bounds = target.getBoundingClientRect();
+        const stillVisible = bounds.bottom > 0 && bounds.top < window.innerHeight
+          && bounds.right > 0 && bounds.left < window.innerWidth;
+        if (card?.classList.contains("is-zoomed") && stillVisible) {
+          target.dataset.mediaActive = "true";
+          target.preload = "auto";
+          target.play().catch(() => { });
+          updateVideoLoading(target);
+          return;
+        }
         target.pause();
         target.preload = "none";
         delete target.dataset.mediaActive;
@@ -83,29 +222,37 @@
   }
 
   async function loadContinuousPage(pagination, link) {
-    if (pagination.dataset.loading === "true") return;
+    if (pagination.dataset.loading === "true") return continuousPageLoad || false;
     pagination.dataset.loading = "true";
     link.textContent = "Loading…";
-    try {
-      const response = await fetch(link.href, { headers: { "X-Requested-With": "XMLHttpRequest" } });
-      if (!response.ok) throw new Error("Could not load the next page");
-      const documentFragment = new DOMParser().parseFromString(await response.text(), "text/html");
-      const cards = [...documentFragment.querySelectorAll("#feed-root > .clip-card")];
-      cards.forEach(card => feed.append(card));
-      observeFeed();
+    continuousPageLoad = (async () => {
+      try {
+        const response = await fetch(link.href, { headers: { "X-Requested-With": "XMLHttpRequest" } });
+        if (!response.ok) throw new Error("Could not load the next page");
+        const documentFragment = new DOMParser().parseFromString(await response.text(), "text/html");
+        const cards = [...documentFragment.querySelectorAll("#feed-root > .clip-card")];
+        cards.forEach(card => feed.append(card));
+        updateSwipeControls();
+        observeFeed();
 
-      const nextLink = documentFragment.querySelector("[data-continuous-pagination] [data-continuous-next]");
-      if (nextLink) {
-        link.href = nextLink.href;
-        link.textContent = "Load more";
+        const nextLink = documentFragment.querySelector("[data-continuous-pagination] [data-continuous-next]");
+        if (nextLink) {
+          link.href = nextLink.href;
+          link.textContent = "Load more";
+          delete pagination.dataset.loading;
+        } else {
+          pagination.remove();
+        }
+        return cards.length > 0;
+      } catch {
+        link.textContent = "Load more (retry)";
         delete pagination.dataset.loading;
-      } else {
-        pagination.remove();
+        return false;
+      } finally {
+        continuousPageLoad = null;
       }
-    } catch {
-      link.textContent = "Load more (retry)";
-      delete pagination.dataset.loading;
-    }
+    })();
+    return continuousPageLoad;
   }
 
   function observeContinuousPagination() {
@@ -118,6 +265,188 @@
     observer.observe(pagination);
   }
 
+  async function moveSwipe(direction) {
+    if (layout !== "swipe") return;
+    let cards = swipeCards();
+    let currentIndex = cards.findIndex(card => card.classList.contains("is-current"));
+    if (currentIndex < 0 && cards.length) {
+      updateCurrentSwipeCard();
+      currentIndex = cards.findIndex(card => card.classList.contains("is-current"));
+    }
+    if (currentIndex < 0) return;
+
+    let targetIndex = currentIndex + direction;
+    if (targetIndex >= 0 && targetIndex < cards.length) {
+      setSwipeCard(cards[targetIndex], false);
+      cards[targetIndex].scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
+    if (direction > 0) {
+      const pagination = document.querySelector("[data-continuous-pagination]");
+      const link = pagination?.querySelector("[data-continuous-next]");
+      if (pagination && link) {
+        await loadContinuousPage(pagination, link);
+        cards = swipeCards();
+        targetIndex = currentIndex + 1;
+        if (targetIndex < cards.length) {
+          setSwipeCard(cards[targetIndex], false);
+          cards[targetIndex].scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        return;
+      }
+    }
+
+    const link = pageLink(direction);
+    if (!link) return;
+    const currentCard = cards[currentIndex];
+    if (!document.querySelector("[data-continuous-pagination]")
+      && (currentCard.querySelector(".delete-undo-state")
+        || currentCard.querySelector(".favorite-form")?.dataset.pending === "true")) return;
+    const url = new URL(link.href, window.location.href);
+    if (direction < 0) url.searchParams.set("swipe_position", "last");
+    else url.searchParams.delete("swipe_position");
+    window.location.assign(url.href);
+  }
+
+  function performSwipeAction(card, action) {
+    if (!card || layout !== "swipe") return;
+    if (action === "delete") {
+      card.querySelector(".delete-form")?.requestSubmit();
+    } else if (action === "favorite" && !card.classList.contains("is-favorite")) {
+      card.querySelector(".favorite-form")?.requestSubmit();
+    }
+    moveSwipe(1);
+  }
+
+  function resetSwipeDrag(card) {
+    if (!card) return;
+    card.classList.remove("is-dragging");
+    card.style.removeProperty("transform");
+    delete card.dataset.swipeDirection;
+    card.querySelectorAll("[data-swipe-feedback]").forEach(label => { label.style.opacity = ""; });
+  }
+
+  function updateSwipeDrag(card, deltaX) {
+    const direction = deltaX < 0 ? "delete" : "favorite";
+    card.dataset.swipeDirection = direction;
+    card.classList.add("is-dragging");
+    card.style.transform = `translateX(${deltaX}px) rotate(${deltaX * 0.035}deg)`;
+    const distance = Math.abs(deltaX);
+    const opacity = String(Math.min(0.72, distance / 160));
+    card.querySelectorAll("[data-swipe-feedback]").forEach(label => {
+      label.style.opacity = label.dataset.swipeFeedback === direction ? opacity : "0";
+    });
+  }
+
+  function finishSwipeDrag(card, direction, deltaX) {
+    suppressSwipeClick = { card, expires: Date.now() + 700 };
+    const moveX = direction === "delete" ? -card.clientWidth : direction === "favorite" ? card.clientWidth : 0;
+    const complete = () => {
+      resetSwipeDrag(card);
+      performSwipeAction(card, direction);
+    };
+    if (typeof card.animate !== "function") {
+      complete();
+      return;
+    }
+    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 180;
+    const animation = card.animate([
+      { transform: `translateX(${deltaX}px) rotate(${deltaX * 0.035}deg)` },
+      { transform: `translateX(${moveX}px) rotate(${moveX * 0.035}deg)` },
+    ], { duration, easing: "cubic-bezier(.2,.8,.2,1)" });
+    animation.onfinish = complete;
+    animation.oncancel = complete;
+  }
+
+  feed.addEventListener("pointerdown", event => {
+    if (layout !== "swipe" || !event.isPrimary || event.button !== 0) return;
+    if (event.target.closest("button, input, .post-actions, .video-controls")) return;
+    const card = event.target.closest(".clip-card");
+    if (!card) return;
+    const media = card.querySelector("img, video");
+    if (media && (zoomStates.get(media)?.scale || 1) > 1.01) return;
+    if (media instanceof HTMLVideoElement) {
+      const frame = media.closest(".video-frame");
+      const bounds = frame?.getBoundingClientRect();
+      if (bounds && event.clientY > bounds.top + bounds.height * (2 / 3)) return;
+    }
+    setSwipeCard(card, false);
+    revealSwipeOverlays(card);
+    swipePointer = { pointerId: event.pointerId, card, startX: event.clientX, startY: event.clientY };
+  });
+
+  feed.addEventListener("pointermove", event => {
+    if (!swipePointer || event.pointerId !== swipePointer.pointerId) return;
+    const deltaX = event.clientX - swipePointer.startX;
+    const deltaY = event.clientY - swipePointer.startY;
+    if (Math.abs(deltaY) > 7 && Math.abs(deltaY) > Math.abs(deltaX)) {
+      resetSwipeDrag(swipePointer.card);
+      swipePointer = null;
+      return;
+    }
+    if (Math.abs(deltaX) > 5 && Math.abs(deltaX) > Math.abs(deltaY)) {
+      if (!swipePointer.captured) {
+        swipePointer.card.setPointerCapture?.(event.pointerId);
+        swipePointer.captured = true;
+      }
+      updateSwipeDrag(swipePointer.card, deltaX);
+    }
+  });
+
+  feed.addEventListener("pointerup", event => {
+    if (!swipePointer || event.pointerId !== swipePointer.pointerId) return;
+    const gesture = swipePointer;
+    swipePointer = null;
+    const deltaX = event.clientX - gesture.startX;
+    const deltaY = event.clientY - gesture.startY;
+    const threshold = Math.max(72, gesture.card.clientWidth * 0.18);
+    if (Math.abs(deltaX) < threshold || Math.abs(deltaX) <= Math.abs(deltaY)) {
+      resetSwipeDrag(gesture.card);
+      return;
+    }
+    const direction = deltaX < 0 ? "delete" : "favorite";
+    finishSwipeDrag(gesture.card, direction, deltaX);
+  });
+
+  feed.addEventListener("pointercancel", event => {
+    if (swipePointer?.pointerId !== event.pointerId) return;
+    resetSwipeDrag(swipePointer.card);
+    swipePointer = null;
+  });
+
+  feed.addEventListener("click", event => {
+    const media = event.target.closest(".video-frame img, .video-frame video");
+    const mediaState = media && zoomStates.get(media);
+    if (mediaState?.suppressClickUntil > Date.now()) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (!suppressSwipeClick) return;
+    const suppressed = suppressSwipeClick;
+    suppressSwipeClick = null;
+    if (Date.now() <= suppressed.expires && event.detail > 0
+      && !event.target.closest("button, input, .post-actions, .video-controls")
+      && event.target.closest(".clip-card") === suppressed.card) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+
+  document.addEventListener("keydown", event => {
+    if (layout !== "swipe" || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target.matches("input, textarea, select, [contenteditable='true']")) return;
+    const card = feed.querySelector(".clip-card.is-current");
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      performSwipeAction(card, "delete");
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      performSwipeAction(card, "favorite");
+    }
+  });
+
   function updateVideoSeek(video) {
     const seek = video.closest(".video-frame")?.querySelector("[data-video-seek]");
     if (!seek || !Number.isFinite(video.duration) || video.duration <= 0) return;
@@ -128,7 +457,10 @@
     }
   }
 
-  document.querySelectorAll("[data-layout]").forEach(button => button.addEventListener("click", () => updateLayout(button.dataset.layout)));
+  document.querySelectorAll("[data-layout]").forEach(button => button.addEventListener("click", () => {
+    updateLayout(button.dataset.layout);
+    button.closest("details")?.removeAttribute("open");
+  }));
   const scrollModeButton = document.querySelector("[data-scroll-mode]");
   function updateScrollMode(next) {
     scrollMode = next;
@@ -143,6 +475,19 @@
   }
   scrollModeButton?.addEventListener("click", () => updateScrollMode(scrollMode === "step" ? "free" : "step"));
   const headerMenus = [...document.querySelectorAll(".category-menu, .settings-menu, .search-menu")];
+  document.querySelectorAll('.category-menu input[type="checkbox"]').forEach(input => input.addEventListener("change", () => {
+    const form = input.form;
+    if (!form) return;
+    let openMarker = form.querySelector('input[name="filter_menu_open"]');
+    if (!openMarker) {
+      openMarker = document.createElement("input");
+      openMarker.type = "hidden";
+      openMarker.name = "filter_menu_open";
+      openMarker.value = "1";
+      form.append(openMarker);
+    }
+    form.requestSubmit();
+  }));
   const positionHeaderPanel = menu => {
     if (!menu.open) return;
     const trigger = menu.querySelector("summary").getBoundingClientRect();
@@ -150,15 +495,29 @@
     panel.style.left = `${Math.max(12, Math.min(trigger.left, window.innerWidth - panel.offsetWidth - 12))}px`;
     panel.style.top = `${Math.max(12, Math.min(trigger.bottom + 8, window.innerHeight - panel.offsetHeight - 12))}px`;
   };
+  headerMenus.forEach(menu => menu.querySelector("summary")?.addEventListener("click", event => {
+    event.preventDefault();
+    menu.open = !menu.open;
+  }));
   headerMenus.forEach(menu => menu.addEventListener("toggle", () => {
     if (menu.open) {
       headerMenus.filter(other => other !== menu).forEach(other => { other.open = false; });
       positionHeaderPanel(menu);
       menu.querySelector("#search")?.focus();
+    } else if (menu.matches(".category-menu")) {
+      menu.closest("form")?.querySelector('input[name="filter_menu_open"]')?.remove();
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("filter_menu_open")) {
+        url.searchParams.delete("filter_menu_open");
+        window.history.replaceState(null, "", url);
+      }
     }
   }));
   headerMenus.filter(menu => menu.open).forEach(positionHeaderPanel);
-  window.addEventListener("resize", () => headerMenus.forEach(positionHeaderPanel));
+  window.addEventListener("resize", () => {
+    updateCurrentSwipeCard();
+    headerMenus.forEach(positionHeaderPanel);
+  });
   document.querySelectorAll('.settings-menu input[name="sort"]').forEach(input => input.addEventListener("change", () => {
     input.form.requestSubmit();
   }));
@@ -193,6 +552,10 @@
   };
 
   feed.addEventListener("touchstart", event => {
+    if (event.touches.length >= 2 && swipePointer) {
+      resetSwipeDrag(swipePointer.card);
+      swipePointer = null;
+    }
     const media = event.target.closest(".video-frame img, .video-frame video");
     if (!media) return;
     const state = zoomStates.get(media) || { scale: 1, x: 0, y: 0, gesture: null };
@@ -208,6 +571,9 @@
         x: state.x,
         y: state.y,
       };
+      state.pinchInProgress = true;
+      state.wasPlayingBeforePinch = media instanceof HTMLVideoElement && !media.paused;
+      media.closest(".clip-card")?.classList.add("is-zoom-gesture");
     } else if (event.touches.length === 1 && state.scale > 1.01) {
       event.preventDefault();
       state.gesture = { type: "pan", point: mediaPoint(event.touches[0], frame), x: state.x, y: state.y };
@@ -250,14 +616,24 @@
     const media = event.target.closest(".video-frame img, .video-frame video");
     const state = media && zoomStates.get(media);
     if (!state) return;
+    if (state.pinchInProgress && event.cancelable) event.preventDefault();
+    if (state.pinchInProgress && event.touches.length === 0) {
+      state.suppressClickUntil = Date.now() + 700;
+      if (media instanceof HTMLVideoElement && state.wasPlayingBeforePinch && media.paused) {
+        media.play().catch(() => { });
+      }
+      state.pinchInProgress = false;
+      state.wasPlayingBeforePinch = false;
+      media.closest(".clip-card")?.classList.remove("is-zoom-gesture");
+    }
     if (event.touches.length === 1 && state.scale > 1.01) {
       state.gesture = { type: "pan", point: mediaPoint(event.touches[0], media.parentElement), x: state.x, y: state.y };
     } else {
       state.gesture = null;
     }
   };
-  feed.addEventListener("touchend", finishImageGesture);
-  feed.addEventListener("touchcancel", finishImageGesture);
+  feed.addEventListener("touchend", finishImageGesture, { passive: false });
+  feed.addEventListener("touchcancel", finishImageGesture, { passive: false });
 
   feed.addEventListener("click", event => {
     const button = event.target.closest("[data-audio-toggle]");
@@ -277,6 +653,10 @@
   feed.addEventListener("click", event => {
     if (event.target.closest(".post-actions, .video-controls")) return;
     const card = event.target.closest(".clip-card");
+    if (layout === "swipe") {
+      revealSwipeOverlays(card);
+      return;
+    }
     const frame = card?.querySelector(".video-frame");
     if (!card || !frame) return;
 
@@ -339,12 +719,13 @@
     if (isDelete) {
       const post = form.closest(".clip-card");
       const nextPost = post.nextElementSibling;
+      const previousPost = post.previousElementSibling;
       const originalContent = post.innerHTML;
       const formData = new FormData(form);
       const deadline = Date.now() + 5000;
       let finished = false;
       post.innerHTML = '<div class="delete-undo-state"><p>Post deleted</p><button type="button" class="delete-undo-button">Undo · 5</button></div>';
-      if (layout === "column" && nextPost) {
+      if ((layout === "column" || layout === "swipe") && nextPost) {
         requestAnimationFrame(() => nextPost.scrollIntoView({ behavior: "smooth", block: "center" }));
       }
       const undoButton = post.querySelector(".delete-undo-button");
@@ -354,6 +735,7 @@
         clearTimeout(deleteTimer);
         clearInterval(countdownTimer);
         post.innerHTML = originalContent;
+        updateSwipeControls();
         observeFeed();
       };
       const deleteTimer = setTimeout(async () => {
@@ -364,11 +746,19 @@
         try {
           const response = await postForm(form, formData);
           if (!response.ok) throw new Error("Could not delete post");
+          const replacement = nextPost?.matches(".clip-card") ? nextPost : previousPost?.matches(".clip-card") ? previousPost : null;
+          const wasCurrentSwipeCard = post.classList.contains("is-current");
           post.remove();
-          observeFeed();
+          updateResultCountAfterDelete();
+          if (layout === "swipe" && wasCurrentSwipeCard) setSwipeCard(replacement);
+          else {
+            updateSwipeControls();
+            observeFeed();
+          }
         } catch {
           finished = false;
           post.innerHTML = originalContent;
+          updateSwipeControls();
           observeFeed();
         }
       }, 5000);
@@ -382,6 +772,7 @@
     if (form.dataset.pending === "true") return;
     form.dataset.pending = "true";
     button.disabled = true;
+    updateSwipeControls();
     try {
       const response = await postForm(form);
       if (!response.ok) throw new Error("Post action failed");
@@ -389,17 +780,30 @@
       const post = form.closest(".clip-card");
       button.classList.toggle("is-active", result.favorite);
       post.classList.toggle("is-favorite", result.favorite);
+      button.setAttribute("aria-label", result.favorite ? "Remove from favorites" : "Add to favorites");
+      button.setAttribute("aria-pressed", String(result.favorite));
+      button.title = result.favorite ? "Remove from favorites" : "Add to favorites";
       if (!result.favorite && feed.dataset.favoriteFilter === "true") {
         window.location.reload();
       } else {
         button.disabled = false;
         delete form.dataset.pending;
+        updateSwipeControls();
       }
     } catch {
       button.disabled = false;
       delete form.dataset.pending;
+      updateSwipeControls();
     }
   });
+
+  window.addEventListener("scroll", () => {
+    if (layout !== "swipe" || swipeScrollFrame !== null) return;
+    swipeScrollFrame = requestAnimationFrame(() => {
+      swipeScrollFrame = null;
+      updateCurrentSwipeCard();
+    });
+  }, { passive: true });
 
   updateLayout(layout);
   updateScrollMode(scrollMode);

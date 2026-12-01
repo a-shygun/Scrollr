@@ -8,6 +8,10 @@
       {% for item in page_obj %}
         {% include 'scrollr/media_card.html' with item=item %}
       {% endfor %}
+      <div class="swipe-empty-state" data-swipe-empty hidden>
+        <strong>No media left in this selection</strong>
+        <span>Change your filters or choose another display type.</span>
+      </div>
     </section>
 
     {% if not page_obj.object_list %}
@@ -22,7 +26,13 @@
     {% elif not continuous_scroll and page_obj.paginator.num_pages > 1 %}
       {% include 'scrollr/pagination.html' %}
     {% endif %}
-    <footer>Your personal media library.</footer>
+    <footer>
+      <a class="brand footer-brand" href="{% url 'index' %}">
+        <span class="brand-mark">▶</span>
+        <span>Scrollr</span>
+      </a>
+      <p>Your personal media library.</p>
+    </footer>
   </main>
 
 {% endblock %}

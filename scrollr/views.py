@@ -39,6 +39,12 @@ def index(request):
     ] + [{"name": name, "value": name} for name in categories]
     category_options.sort(key=lambda option: (option["name"].casefold(), option["value"]))
     selected = request.GET.getlist("category")
+    media_type_values = ["photo", "video", "gif"]
+    requested_media_types = request.GET.getlist("media_type")
+    if "media_types_selected" in request.GET or requested_media_types:
+        selected_media_types = [value for value in media_type_values if value in requested_media_types]
+    else:
+        selected_media_types = media_type_values.copy()
     query = request.GET.get("q", "").strip()
     sort_by = request.GET.get("sort", "")
     per_page = request.GET.get("per_page", "50")
@@ -47,14 +53,26 @@ def index(request):
     if sort_by not in {"", "alphabet", "size"}:
         sort_by = ""
 
-    if selected:
+    media_type_filter = Q()
+    if "photo" in selected_media_types:
+        media_type_filter |= Q(is_vid=False) & ~Q(path__iendswith=".gif")
+    if "video" in selected_media_types:
+        media_type_filter |= Q(is_vid=True)
+    if "gif" in selected_media_types:
+        media_type_filter |= Q(path__iendswith=".gif")
+    if selected_media_types:
+        posts = posts.filter(media_type_filter)
+    else:
+        posts = posts.none()
+
+    selected_categories = [category for category in selected if category != "favorites"]
+    if selected_categories:
         category_filter = Q()
-        for category in selected:
-            if category == "favorites":
-                category_filter |= Q(is_favorite=True)
-            else:
-                category_filter |= Q(path__startswith=f"{category}/") | Q(category=category)
+        for category in selected_categories:
+            category_filter |= Q(path__startswith=f"{category}/") | Q(category=category)
         posts = posts.filter(category_filter)
+    if "favorites" in selected:
+        posts = posts.filter(is_favorite=True)
     if query:
         posts = posts.filter(
             Q(title__icontains=query)
@@ -78,6 +96,27 @@ def index(request):
 
     page_size = 50 if per_page == "continuous" else int(per_page)
     page_obj = Paginator(posts, page_size).get_page(request.GET.get("page"))
+    pagination_controls = []
+    if per_page != "continuous" and page_obj.paginator.num_pages > 1:
+        current_page = page_obj.number
+        last_page = page_obj.paginator.num_pages
+        targets = [
+            ("«", "First page", 1, current_page > 1),
+            ("−5", "5 pages back", max(1, current_page - 5), current_page > 1),
+            ("‹", "Previous page", max(1, current_page - 1), page_obj.has_previous),
+            ("›", "Next page", min(last_page, current_page + 1), page_obj.has_next),
+            ("+5", "5 pages forward", min(last_page, current_page + 5), current_page < last_page),
+            ("»", "Last page", last_page, current_page < last_page),
+        ]
+        for label, aria_label, target_page, enabled in targets:
+            params = request.GET.copy()
+            params["page"] = str(target_page)
+            pagination_controls.append({
+                "label": label,
+                "aria_label": aria_label,
+                "href": f"?{params.urlencode()}",
+                "disabled": not enabled or target_page == current_page,
+            })
     return render(request, "scrollr/index.html", {
         "page_obj": page_obj,
         "category_options": [{"name": "Favorites", "value": "favorites"}] + category_options,
@@ -90,8 +129,16 @@ def index(request):
         "media_root_notice": request.session.pop("media_root_notice", ""),
         "selected_category": selected,
         "selected_category_count": len(selected),
+        "keep_filter_menu_open": request.GET.get("filter_menu_open") == "1",
+        "selected_media_types": selected_media_types,
+        "media_type_options": [
+            {"name": "Photo", "value": "photo"},
+            {"name": "Video", "value": "video"},
+            {"name": "GIF", "value": "gif"},
+        ],
         "has_favorites_filter": "favorites" in selected,
         "page_range": page_obj.paginator.get_elided_page_range(page_obj.number),
+        "pagination_controls": pagination_controls,
     })
 
 

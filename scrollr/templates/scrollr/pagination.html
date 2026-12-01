@@ -1,23 +1,15 @@
 {% if continuous_scroll %}
   <nav class="pagination" data-continuous-pagination>
-    <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;per_page={{ per_page|urlencode }}&amp;page={{ page_obj.next_page_number }}" data-continuous-next>Load more</a>
+    <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% for media_type in selected_media_types %}media_type={{ media_type|urlencode }}&amp;{% endfor %}media_types_selected=1&amp;{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;per_page={{ per_page|urlencode }}&amp;page={{ page_obj.next_page_number }}" data-continuous-next>Load more</a>
   </nav>
 {% else %}
-  <nav class="pagination">
-    {% if page_obj.has_previous %}
-      <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;per_page={{ per_page|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>
-    {% endif %}
-    {% for page_number in page_range %}
-      {% if page_number == page_obj.paginator.ELLIPSIS %}
-        <span>…</span>
-      {% elif page_number == page_obj.number %}
-        <strong>{{ page_number }}</strong>
+  <nav class="pagination" aria-label="Pagination">
+    {% for control in pagination_controls %}
+      {% if control.disabled %}
+        <span class="pagination-disabled" aria-label="{{ control.aria_label }}" aria-disabled="true" title="{{ control.aria_label }}">{{ control.label }}</span>
       {% else %}
-        <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;per_page={{ per_page|urlencode }}&amp;page={{ page_number }}">{{ page_number }}</a>
+        <a href="{{ control.href }}" aria-label="{{ control.aria_label }}" title="{{ control.aria_label }}">{{ control.label }}</a>
       {% endif %}
     {% endfor %}
-    {% if page_obj.has_next %}
-      <a href="?{% for category in selected_category %}category={{ category|urlencode }}&amp;{% endfor %}{% if sort_by %}sort={{ sort_by|urlencode }}&amp;{% endif %}q={{ query|urlencode }}&amp;per_page={{ per_page|urlencode }}&amp;page={{ page_obj.next_page_number }}">Next</a>
-    {% endif %}
   </nav>
 {% endif %}

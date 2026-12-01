@@ -15,6 +15,10 @@
       <strong>{{ item.title }}</strong>
       <span>{{ item.category }}</span>
     </div>
+    <div class="swipe-feedback" aria-hidden="true">
+      <span data-swipe-feedback="delete">DELETE</span>
+      <span data-swipe-feedback="favorite">FAVORITE</span>
+    </div>
     {% include 'scrollr/post_actions.html' with item=item %}
   </div>
 </article>

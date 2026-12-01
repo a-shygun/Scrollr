@@ -26,10 +26,11 @@ Stop Scrollr with `Ctrl+C`, or run `docker compose down`. Neither command remove
 
 ## Library features
 
-- Filter by multiple categories, including nested folders.
+- Filter by photo, video, and GIF types (all selected by default) and by multiple categories, including nested folders. Favorites alone shows favorites from the whole library; selecting Favorites with categories limits the results to those categories.
 - Choose 10, 25, or 50 posts per page, or use continuous scrolling that loads more posts as you reach the bottom.
 - Sort alphabetically by title or by file size, largest first.
 - Choose an absolute media folder path in Settings; the choice is saved in the persistent state directory and remains active across restarts. Paths must be under the mounted host root (your home directory by default).
+- Choose Swipe as a third display type to browse one item at a time: swipe left to delete (with the existing undo window), right to favorite, up to advance to the next item below, or down to revisit the previous item above. Vertical scrolling uses the same snap behavior as Column view.
 - Pinch images and videos to zoom on a phone; drag with one finger to pan while zoomed. Zoomed media can extend beyond its post.
 - Click or tap the right third of a post to favorite it; favorites show a red heart in the top-right corner.
 - Double-click or double-tap the left third of a post to delete it. The delete action has a five-second undo window.
